@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { fetchMyScraps, fetchScrapIndustryStats } from "../api/scrapApi";
+import { useEffect, useRef, useState } from "react";
+import { fetchMyScraps, fetchScrapIndustryStats, removeScrap } from "../api/scrapApi";
 import { navigate } from "../hooks/useRoute";
 import ScrapIndustryChart from "../components/ScrapIndustryChart";
 import RecentScrapsList from "../components/RecentScrapsList";
@@ -22,6 +22,38 @@ export default function MyReportPage() {
   const [scraps, setScraps] = useState(null);
   const [industryStats, setIndustryStats] = useState(null);
   const [error, setError] = useState(null);
+  const [removeError, setRemoveError] = useState(null);
+  const [isRemoving, setIsRemoving] = useState(false);
+  const removalPending = useRef(false);
+
+  // 뉴스 ID를 받아 취소 성공 후 목록을 갱신하고 산업 통계를 다시 조회합니다.
+  // ref는 리렌더 전 연타도 막고, 직렬 처리로 오래된 통계 응답의 덮어쓰기를 방지합니다.
+  async function handleRemove(newsId) {
+    if (removalPending.current) return;
+    removalPending.current = true;
+    setIsRemoving(true);
+    setRemoveError(null);
+    try {
+      await removeScrap(newsId);
+      setScraps((previous) => previous.filter((item) => item.newsId !== newsId));
+      // 삭제 전 산업 수·최다 산업·차트를 잠시 숨겨 오래된 통계를 표시하지 않습니다.
+      setIndustryStats(null);
+      try {
+        const stats = await fetchScrapIndustryStats();
+        if (stats === null) throw new Error("로그인이 필요합니다.");
+        setIndustryStats(stats);
+      } catch (err) {
+        // 삭제는 이미 성공했으므로 목록을 되돌리지 않고 통계 조회 실패만 알립니다.
+        setRemoveError(`스크랩은 취소했지만 관심 산업 통계를 갱신하지 못했습니다. ${err.message}`);
+      }
+    } catch (err) {
+      // DELETE 실패 시 목록과 통계는 유지하여 다시 취소할 수 있게 합니다.
+      setRemoveError(err.message || "스크랩 취소에 실패했습니다.");
+    } finally {
+      removalPending.current = false;
+      setIsRemoving(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -87,6 +119,8 @@ export default function MyReportPage() {
         </a>
       </header>
 
+      {removeError && <p className="my-report-page__remove-error" role="alert">{removeError}</p>}
+
       {scraps.length === 0 ? (
         <p className="my-report-page__empty">
           아직 스크랩한 뉴스가 없습니다. 브리핑에서 관심 있는 뉴스를 스크랩해보세요.
@@ -99,16 +133,17 @@ export default function MyReportPage() {
               <span className="my-report-page__summary-label">총 스크랩</span>
             </div>
             <div className="my-report-page__summary-card">
-              <span className="my-report-page__summary-value">{industryStats.length}</span>
+              <span className="my-report-page__summary-value">{industryStats?.length ?? "-"}</span>
               <span className="my-report-page__summary-label">관심 산업 수</span>
             </div>
             <div className="my-report-page__summary-card">
-              <span className="my-report-page__summary-value">{industryStats[0]?.industry ?? "-"}</span>
+              <span className="my-report-page__summary-value">{industryStats?.[0]?.industry ?? "-"}</span>
               <span className="my-report-page__summary-label">최다 관심 산업</span>
             </div>
           </div>
 
-          {industryStats.length > 0 && (
+          {isRemoving && industryStats === null && <p role="status">관심 산업 통계를 갱신하고 있어요.</p>}
+          {industryStats?.length > 0 && (
             <section className="my-report-page__section">
               <h2 className="my-report-page__section-title">산업 관심도</h2>
               <div className="my-report-page__chart">
@@ -119,7 +154,7 @@ export default function MyReportPage() {
 
           <section className="my-report-page__section">
             <h2 className="my-report-page__section-title">최근 스크랩</h2>
-            <RecentScrapsList items={scraps} />
+            <RecentScrapsList items={scraps} onRemove={handleRemove} isRemoving={isRemoving} />
           </section>
         </>
       )}

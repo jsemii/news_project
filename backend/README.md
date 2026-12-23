@@ -29,9 +29,18 @@
 4. 별도 터미널에서 `cd backend && export JAVA_HOME=$(/usr/libexec/java_home -v 21) && ./run-local.sh`.
 5. 프런트는 별도 터미널에서 `cd frontend && npm ci && npm run dev`. http://localhost:5173 에 접속합니다.
 
-`run-local.sh`는 backend/.env를 환경변수로 읽습니다. 로컬 자동 AI 배치는 기본 중지(`GEMINI_SCHEDULE_CRON=-, DAILY_HIGHLIGHT_SCHEDULE_CRON=-`)하며 수동 분석은 가능합니다. 로그인 공급자의 OAuth 콜백은 로컬 주소 `http://localhost:5173/login/oauth2/code/github` 또는 `/google`을 허용하도록 등록해야 합니다. 기존 운영용 OAuth 앱 설정을 바꿔야 한다면 별도 개발용 OAuth 앱을 권합니다.
+`run-local.sh`는 backend/.env를 환경변수로 읽습니다. 로컬 자동 AI 배치는 기본 중지(`GEMINI_SCHEDULE_CRON=-, DAILY_HIGHLIGHT_SCHEDULE_CRON=-`)하며 수동 분석은 가능합니다. 로그인 공급자의 OAuth 콜백은 로컬 주소 `http://localhost:8080/login/oauth2/code/github` 또는 `/google`을 허용하도록 등록해야 합니다. 기존 운영용 OAuth 앱 설정을 바꿔야 한다면 별도 개발용 OAuth 앱을 권합니다.
 
 Gemini는 Google의 OpenAI 호환 REST 형식만 사용합니다. OpenAI 서버나 OPENAI_API_KEY는 사용하지 않습니다. 모델 이름은 계정에서 사용 가능한 Gemini 모델로 `GEMINI_MODEL`에서 변경할 수 있습니다.
 
 DB 없이 검사: `./gradlew build -x test` 및 `./gradlew test --tests 'com.jobnews.ai.*' --tests 'com.jobnews.collector.*'`.
 전체 `./gradlew test`의 Spring 컨텍스트 테스트는 실제 PostgreSQL과 앱 환경변수가 필요하며 기존 DB에 쓰기 작업이 생길 수 있으니 별도 테스트 DB로 실행하세요.
+
+
+### 로그인 완료 후 이동 주소
+
+`app.login-success-url`은 `LOGIN_SUCCESS_URL` 환경변수를 사용하며, 설정하지 않으면 `/`로 이동합니다.
+`./run-local.sh`로 실행하면 기본값은 `http://localhost:5174/`입니다. `backend/.env`에
+`LOGIN_SUCCESS_URL`이 있으면 그 값을 우선하므로, Vite가 5173 등 다른 포트로 실행되면
+실제 프런트 주소에 맞춰 지정하세요. 설정 변경 후에는 백엔드를 재시작해야 합니다.
+이 값은 로그인 성공 후 이동 주소이며 OAuth 공급자에 등록하는 콜백 URL과는 별개입니다.
