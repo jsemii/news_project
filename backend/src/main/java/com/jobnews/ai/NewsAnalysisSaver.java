@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * [전체 흐름에서의 위치] "AI 뉴스 구조화" 단계에서 OpenAI 분석 결과(AiAnalysisResult)를
+ * [전체 흐름에서의 위치] "AI 뉴스 구조화" 단계에서 Gemini 분석 결과(AiAnalysisResult)를
  * news_analysis + news_industry + news_job_analysis 3개 테이블에 나눠 저장하는 역할만
  * 전담하는 클래스입니다. NewsStructuringService(Phase 5의 오케스트레이터)가 아니라
  * 이 클래스를 따로 둔 이유는 아래 @Transactional 설명을 참고하세요.

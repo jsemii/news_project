@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 /**
  * [전체 흐름에서의 위치] 로그인 JWT의 설정값을 담는 클래스입니다. secret을 코드에
  * 하드코딩하지 않고 application.yml(→ 실제로는 JWT_SECRET 환경변수)로 뺀 이유는
- * 다른 모든 비밀값(DB_PASSWORD, OPENAI_API_KEY)과 같은 원칙입니다. expirationDays를
+ * 다른 모든 비밀값(DB_PASSWORD, GEMINI_API_KEY)과 같은 원칙입니다. expirationDays를
  * 설정으로 뺀 이유는 "만료 기한을 좀 늘리자/줄이자" 같은 조정을 코드 배포 없이
  * 할 수 있게 하기 위함입니다.
  */

@@ -15,10 +15,10 @@ import static org.mockito.Mockito.*;
 
 class NewsStructuringServiceTest {
 
-    private OpenAiProperties propertiesWith(int batchSize) {
-        OpenAiProperties props = new OpenAiProperties();
+    private GeminiProperties propertiesWith(int batchSize) {
+        GeminiProperties props = new GeminiProperties();
         props.setBatchSize(batchSize);
-        OpenAiProperties.Retry retry = new OpenAiProperties.Retry();
+        GeminiProperties.Retry retry = new GeminiProperties.Retry();
         retry.setMaxAttempts(3);
         retry.setBackoffSeconds(List.of(0, 0, 0)); // 테스트에서는 대기 없이 즉시 재시도
         props.setRetry(retry);
@@ -69,7 +69,7 @@ class NewsStructuringServiceTest {
     @Test
     void crawlsAndSavesWhenBothStagesSucceedOnFirstAttempt() {
         ArticleContentFetcher articleContentFetcher = mock(ArticleContentFetcher.class);
-        OpenAiClient openAiClient = mock(OpenAiClient.class);
+        GeminiClient geminiClient = mock(GeminiClient.class);
         NewsAnalysisSaver saver = mock(NewsAnalysisSaver.class);
         NewsAnalysisMapper mapper = mock(NewsAnalysisMapper.class);
         News news = newsWithId(1L);
@@ -78,24 +78,24 @@ class NewsStructuringServiceTest {
 
         when(mapper.selectUnanalyzedNews(anyInt())).thenReturn(List.of(news));
         when(articleContentFetcher.fetch(news.getUrl(), news.getSource())).thenReturn("충분히 긴 크롤링 원문".repeat(20));
-        when(openAiClient.analyzeGeneral(eq(news.getTitle()), any())).thenReturn(general);
-        when(openAiClient.analyzeJobs(general.getSummary())).thenReturn(jobs);
+        when(geminiClient.analyzeGeneral(eq(news.getTitle()), any())).thenReturn(general);
+        when(geminiClient.analyzeJobs(general.getSummary())).thenReturn(jobs);
 
         NewsStructuringService service = new NewsStructuringService(
-                articleContentFetcher, openAiClient, saver, mapper, propertiesWith(10), permissiveFilter());
+                articleContentFetcher, geminiClient, saver, mapper, propertiesWith(10), permissiveFilter());
 
         service.structureAll();
 
         verify(articleContentFetcher, times(1)).fetch(news.getUrl(), news.getSource());
-        verify(openAiClient, times(1)).analyzeGeneral(eq(news.getTitle()), any());
-        verify(openAiClient, times(1)).analyzeJobs(general.getSummary());
+        verify(geminiClient, times(1)).analyzeGeneral(eq(news.getTitle()), any());
+        verify(geminiClient, times(1)).analyzeJobs(general.getSummary());
         verify(saver, times(1)).save(1L, general, jobs);
     }
 
     @Test
     void skipsCrawlingWhenTitleIsExcluded() {
         ArticleContentFetcher articleContentFetcher = mock(ArticleContentFetcher.class);
-        OpenAiClient openAiClient = mock(OpenAiClient.class);
+        GeminiClient geminiClient = mock(GeminiClient.class);
         NewsAnalysisSaver saver = mock(NewsAnalysisSaver.class);
         NewsAnalysisMapper mapper = mock(NewsAnalysisMapper.class);
         News news = newsWithId(2L);
@@ -108,13 +108,13 @@ class NewsStructuringServiceTest {
         when(mapper.selectUnanalyzedNews(anyInt())).thenReturn(List.of(news));
 
         NewsStructuringService service = new NewsStructuringService(
-                articleContentFetcher, openAiClient, saver, mapper, propertiesWith(10),
+                articleContentFetcher, geminiClient, saver, mapper, propertiesWith(10),
                 new NewsRelevanceFilter(filterProps, structuringPropertiesWith(2)));
 
         service.structureAll();
 
         verifyNoInteractions(articleContentFetcher);
-        verifyNoInteractions(openAiClient);
+        verifyNoInteractions(geminiClient);
         verify(mapper, times(1)).insertFilteredOut(2L, "TITLE_EXCLUDED");
         verifyNoInteractions(saver);
     }
@@ -122,7 +122,7 @@ class NewsStructuringServiceTest {
     @Test
     void marksTooOldNewsAsFilteredOutWithoutCrawlingOrCallingAi() {
         ArticleContentFetcher articleContentFetcher = mock(ArticleContentFetcher.class);
-        OpenAiClient openAiClient = mock(OpenAiClient.class);
+        GeminiClient geminiClient = mock(GeminiClient.class);
         NewsAnalysisSaver saver = mock(NewsAnalysisSaver.class);
         NewsAnalysisMapper mapper = mock(NewsAnalysisMapper.class);
         News news = newsWithId(5L);
@@ -132,14 +132,14 @@ class NewsStructuringServiceTest {
         when(mapper.selectUnanalyzedNews(anyInt())).thenReturn(List.of(news));
 
         NewsStructuringService service = new NewsStructuringService(
-                articleContentFetcher, openAiClient, saver, mapper, propertiesWith(10), permissiveFilter());
+                articleContentFetcher, geminiClient, saver, mapper, propertiesWith(10), permissiveFilter());
 
         service.structureAll();
 
         // 크롤링/AI 호출은 비용이 드는 작업이라, 오래된 뉴스는 이 단계까지 가지 않고
         // 제목 체크보다도 먼저 걸러져야 한다.
         verifyNoInteractions(articleContentFetcher);
-        verifyNoInteractions(openAiClient);
+        verifyNoInteractions(geminiClient);
         verify(mapper, times(1)).insertFilteredOut(5L, "TOO_OLD");
         verifyNoInteractions(saver);
     }
@@ -147,7 +147,7 @@ class NewsStructuringServiceTest {
     @Test
     void marksFilteredOutWhenCrawlFails() {
         ArticleContentFetcher articleContentFetcher = mock(ArticleContentFetcher.class);
-        OpenAiClient openAiClient = mock(OpenAiClient.class);
+        GeminiClient geminiClient = mock(GeminiClient.class);
         NewsAnalysisSaver saver = mock(NewsAnalysisSaver.class);
         NewsAnalysisMapper mapper = mock(NewsAnalysisMapper.class);
         News news = newsWithId(3L);
@@ -157,11 +157,11 @@ class NewsStructuringServiceTest {
                 .thenThrow(new ArticleFetchException("selector not found"));
 
         NewsStructuringService service = new NewsStructuringService(
-                articleContentFetcher, openAiClient, saver, mapper, propertiesWith(10), permissiveFilter());
+                articleContentFetcher, geminiClient, saver, mapper, propertiesWith(10), permissiveFilter());
 
         service.structureAll();
 
-        verifyNoInteractions(openAiClient);
+        verifyNoInteractions(geminiClient);
         verify(mapper, times(1)).insertFilteredOut(3L, "CONTENT_TOO_SHORT");
         verifyNoInteractions(saver);
     }
@@ -169,7 +169,7 @@ class NewsStructuringServiceTest {
     @Test
     void discardsGeneralResultWhenJobStageFailsAfterAllRetries() {
         ArticleContentFetcher articleContentFetcher = mock(ArticleContentFetcher.class);
-        OpenAiClient openAiClient = mock(OpenAiClient.class);
+        GeminiClient geminiClient = mock(GeminiClient.class);
         NewsAnalysisSaver saver = mock(NewsAnalysisSaver.class);
         NewsAnalysisMapper mapper = mock(NewsAnalysisMapper.class);
         News news = newsWithId(4L);
@@ -177,20 +177,20 @@ class NewsStructuringServiceTest {
 
         when(mapper.selectUnanalyzedNews(anyInt())).thenReturn(List.of(news));
         when(articleContentFetcher.fetch(news.getUrl(), news.getSource())).thenReturn("충분히 긴 크롤링 원문".repeat(20));
-        when(openAiClient.analyzeGeneral(eq(news.getTitle()), any())).thenReturn(general);
-        when(openAiClient.analyzeJobs(general.getSummary()))
+        when(geminiClient.analyzeGeneral(eq(news.getTitle()), any())).thenReturn(general);
+        when(geminiClient.analyzeJobs(general.getSummary()))
                 .thenThrow(new AiStructureException("boom"));
 
         NewsStructuringService service = new NewsStructuringService(
-                articleContentFetcher, openAiClient, saver, mapper, propertiesWith(10), permissiveFilter());
+                articleContentFetcher, geminiClient, saver, mapper, propertiesWith(10), permissiveFilter());
 
         service.structureAll();
 
         // 1단계(analyzeGeneral)는 성공했지만, 2단계(analyzeJobs)가 재시도까지 전부
         // 실패했으므로 1단계 결과도 저장하지 않아야 한다(all-or-nothing).
-        verify(openAiClient, times(1)).analyzeGeneral(eq(news.getTitle()), any());
+        verify(geminiClient, times(1)).analyzeGeneral(eq(news.getTitle()), any());
         // 최초 시도 1회 + 재시도 3회 = 총 4회
-        verify(openAiClient, times(4)).analyzeJobs(general.getSummary());
+        verify(geminiClient, times(4)).analyzeJobs(general.getSummary());
         verifyNoInteractions(saver);
     }
 }

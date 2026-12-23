@@ -29,7 +29,7 @@ public interface NewsAnalysisMapper {
     //              것부터 처리해야, 배치를 여러 번 나눠 돌려도 특정 뉴스가 계속
     //              뒤로 밀려서 영영 분석되지 않는 일이 없습니다.
     // [무엇을 돌려주는지] 아직 분석 안 된 뉴스 중 최대 limit건. NewsStructuringService가
-    //              이 목록을 순회하면서 하나씩 OpenAI에 보냅니다.
+    //              이 목록을 순회하면서 하나씩 Gemini에 보냅니다.
     List<News> selectUnanalyzedNews(int limit);
 
     // [무엇을 받아서] 입력값 없음.

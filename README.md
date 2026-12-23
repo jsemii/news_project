@@ -9,11 +9,17 @@
 서비스입니다. 관심 직무 탭을 선택하면 같은 뉴스라도 그 직무에 왜 중요한지, 어떤
 역량과 연결되는지를 함께 보여줍니다.
 
-서비스 URL: https://newsbriefing.duckdns.org
+> 1인 개발 · 2026.08 · Java 21 / Spring Boot / PostgreSQL / React / AWS EC2
+>
+> 운영 당시 OpenAI API를 사용했고, 지금은 무료 키로 실행해 볼 수 있도록 Gemini API로 전환했습니다.
 
-![브리핑 화면](./docs/images/screenshot-briefing.png)
+- RSS 수집, 2단계 LLM 구조화, API, 배포까지 직접 구현
+- AI 처리 용량을 하루 60건에서 480건으로 확대 (실측 수집량 약 120건)
+- 원문을 저장하지 않는 구조로 저작권 위험 완화
+- 요약의 사실 오류를 원문 대조로 찾아 프롬프트 수정
+- [트러블슈팅 기록](./docs/troubleshooting.md)
 
-*(스크린샷 자리 — 브리핑 화면, 직무 탭, 관리자 통계 대시보드 등 캡처 후 교체)*
+서비스 상태: 운영 종료 (AWS EC2에 배포해 운영했습니다. 로컬 실행 방법은 [backend/README.md](./backend/README.md) 참고)
 
 ## 2. 문제 정의
 
@@ -83,10 +89,6 @@ DB `UNIQUE` 제약으로 중복 저장을 막는다. 이 단계에서는 본문�
 구조화 단계로 옮겼다(아래 참고). RSS 요청이 실패하면 최대 3회, 2초/4초/8초 간격으로
 재시도한다.
 
-![뉴스 수집 로그](./docs/images/screenshot-collector.png)
-
-*(스크린샷 자리 — 수집 스케줄 로그 또는 관리자 통계의 "일별 수집 건수" 차트)*
-
 ### AI 구조화
 
 뉴스 본문은 DB 어디에도 저장하지 않는다. AI 구조화 단계(`NewsStructuringService`)가
@@ -96,7 +98,7 @@ DB `UNIQUE` 제약으로 중복 저장을 막는다. 이 단계에서는 본문�
 구조화 앞에는 규칙 기반 1차 필터가 있다. LLM 호출 없이 값싼 비교만으로 거른다.
 수집된 지 2일(`ai.structuring.max-age-days`)이 넘었거나, 제목에 "코스피/환율/
 [부고]/로또" 같은 16개 제외 키워드 중 하나가 있거나, 크롤링한 본문이 200자
-(`ai.filter.min-content-length`) 미만이면 OpenAI를 호출하지 않고 건너뛰고, 그
+(`ai.filter.min-content-length`) 미만이면 Gemini를 호출하지 않고 건너뛰고, 그
 사유를 `news_filtered_out.reason`(`TOO_OLD`/`TITLE_EXCLUDED`/`CONTENT_TOO_SHORT`)에
 남긴다.
 
@@ -110,13 +112,9 @@ DB `UNIQUE` 제약으로 중복 저장을 막는다. 이 단계에서는 본문�
    직무별 `importance_score`(1~10점, 직무 간 상대평가는 아님)를 만든다.
 
 두 단계 모두 원문 문장을 그대로 옮기지 말고 사실관계만으로 새 문장을 쓰라고
-프롬프트에 명시해뒀다. 배치는 매시간 정각(`openai.schedule.cron: 0 0 * * * *`)에
+프롬프트에 명시해뒀다. 배치는 매시간 정각(`gemini.schedule.cron: 0 0 * * * *`)에
 미분석 뉴스를 최대 20건씩 처리하고, `POST /api/structuring/run`으로 수동 즉시
 실행도 가능하다.
-
-![AI 구조화 결과](./docs/images/screenshot-structuring.png)
-
-*(스크린샷 자리 — Swagger UI의 구조화 응답 또는 직무별 재해석이 담긴 브리핑 카드)*
 
 ### 직무별 브리핑
 
@@ -127,10 +125,6 @@ DB `UNIQUE` 제약으로 중복 저장을 막는다. 이 단계에서는 본문�
 남은 자리는 공통 점수 기준 2순위로 채운다. 화면에는 직무 탭 네 개와 날짜 이동
 UI(◀/▶ 화살표 + 캘린더 아이콘, 오늘 이후는 선택 불가)가 있다.
 
-![직무별 브리핑](./docs/images/screenshot-job-tabs.png)
-
-*(스크린샷 자리 — 직무 탭 전환 및 날짜 이동 UI)*
-
 ### 오늘의 흐름
 
 그날 브리핑 상위 10건(`briefing.top-n`, 직무별 브리핑과 정확히 같은 모집단)의
@@ -138,10 +132,6 @@ UI(◀/▶ 화살표 + 캘린더 아이콘, 오늘 이후는 선택 불가)가 �
 count`) 미만이면 억지로 연결하지 않고 LLM을 아예 호출하지 않는다. 뉴스 구조화
 (매시간)와는 분리된 독립 스케줄로 하루 세 번(08:30/13:30/18:30,
 `daily-highlight.schedule.cron`) 계산해서 비용을 예측 가능하게 유지한다.
-
-![오늘의 흐름](./docs/images/screenshot-daily-highlight.png)
-
-*(스크린샷 자리 — 브리핑 화면 상단의 "오늘의 흐름" 배너)*
 
 ### 로그인
 
@@ -152,10 +142,6 @@ GitHub/Google OAuth2 로그인을 지원한다. 별도 회원가입 절차 없�
 컨테이너가 재생성되는 배포 구조라, 서버 세션을 쓰면 배포할 때마다 다들 로그아웃될
 거라 이렇게 갔다. 헤더의 "로그인/회원가입" 버튼을 누르면 GitHub/Google 두 옵션이
 담긴 모달이 뜬다.
-
-![로그인 모달](./docs/images/screenshot-login-modal.png)
-
-*(스크린샷 자리 — 로그인 모달)*
 
 ### 스크랩
 
@@ -189,10 +175,6 @@ SVG 하나로 stroke와 fill만 바꿔 두 상태를 표현했다. 로그인하�
 한 명, 스크랩 수십 건 규모에서 기간별로 쪼개면 빈 구간이 많아 보여서 오히려
 휑해질 것 같았다.
 
-![내 리포트](./docs/images/screenshot-my-report.png)
-
-*(스크린샷 자리 — 내 리포트 페이지: 요약 카드, 산업 관심도 차트, 최근 스크랩 목록)*
-
 ### 관리자 통계 대시보드
 
 `role`이 `ADMIN`인 계정만 `/admin`에서 다섯 개 지표를 볼 수 있다. 산업별 뉴스
@@ -203,10 +185,6 @@ SVG 하나로 stroke와 fill만 바꿔 두 상태를 표현했다. 로그인하�
 문구만 보여주는데, 이건 UX 편의일 뿐이고 실제 방어선은 백엔드다.
 `/api/stats/**`를 `hasRole("ADMIN")`으로 막아서 USER나 비로그인 요청은 리다이렉트가
 아니라 403을 받는다.
-
-![관리자 통계 대시보드](./docs/images/screenshot-admin-stats.png)
-
-*(스크린샷 자리 — 관리자 통계 대시보드 5개 카드)*
 
 ## 6. 기술 스택
 
@@ -220,7 +198,7 @@ SVG 하나로 stroke와 fill만 바꿔 두 상태를 표현했다. 로그인하�
 - Java 21 / Spring Boot 4.1.0
 - MyBatis (`mybatis-spring-boot-starter`)
 - Spring Security OAuth2 Client (GitHub/Google 로그인) + JJWT(JWT 발급/검증)
-- Spring WebFlux `WebClient` + Reactor Netty (OpenAI API 호출)
+- Spring WebFlux `WebClient` + Reactor Netty (Gemini API 호출, 운영 당시에는 OpenAI API)
 - ROME (RSS 파싱), Jsoup (기사 본문 크롤링)
 - springdoc-openapi (Swagger UI)
 
@@ -232,7 +210,7 @@ SVG 하나로 stroke와 fill만 바꿔 두 상태를 표현했다. 로그인하�
 - AWS EC2
 - Docker Compose (db + backend + nginx)
 - Nginx (정적 파일 서빙 + `/api`, `/oauth2`, `/login` 리버스 프록시 + HTTPS 종료)
-- GitHub Actions (main push 시 SSH로 EC2에 접속해 자동 배포)
+- GitHub Actions (SSH로 EC2에 접속해 배포. 운영 중에는 main push 시 자동, 지금은 수동 실행)
 - Let's Encrypt(certbot) + DuckDNS (무료 도메인 + SSL 인증서)
 
 ## 7. 서비스 아키텍처
@@ -282,7 +260,7 @@ news_analysis / news_industry / news_job_analysis 저장
 
 ```
 뉴스 수집        : 30분마다               (collector.schedule.fixed-delay-ms)
-AI 구조화        : 매시간 정각             (openai.schedule.cron, 최대 20건/회)
+AI 구조화        : 매시간 정각             (gemini.schedule.cron, 최대 20건/회)
 오늘의 흐름 계산  : 매일 08:30/13:30/18:30 (daily-highlight.schedule.cron, 구조화와 독립)
 ```
 

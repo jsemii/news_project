@@ -28,7 +28,7 @@ public class NewsJobAnalysis {
 
     // [무엇을 받아서] 이 분석이 속한 뉴스 id, 직무 이름, AI가 만든 내용(whyItMatters,
     //              keySkills, importanceScore)을 받습니다.
-    // [왜 필요한지] NewsStructuringService가 OpenAI 응답의 jobs 목록(직무 3개)을 순회하면서
+    // [왜 필요한지] NewsStructuringService가 Gemini 응답의 jobs 목록(직무 3개)을 순회하면서
     //              직무별 NewsJobAnalysis 객체를 하나씩 만들 때 사용합니다.
     public NewsJobAnalysis(Long newsId, String job, String whyItMatters, String keySkills, int importanceScore) {
         this.newsId = newsId;

@@ -16,7 +16,7 @@ import java.util.Set;
  * 뉴스 구조화 배치(매시간)와는 완전히 분리된 독립 스케줄입니다(비용 예측 가능성을
  * 위해 이렇게 분리했습니다). "오늘의 브리핑"(BriefingMapper.selectTopBriefings)과
  * 정확히 같은 모집단(그날 중요도 상위 briefing.top-n건)의 요약을 모아서, 재료가 너무
- * 적으면 LLM을 아예 부르지 않고(억지 연결 방지), 충분하면 OpenAiClient에게 공통 흐름을
+ * 적으면 LLM을 아예 부르지 않고(억지 연결 방지), 충분하면 GeminiClient에게 공통 흐름을
  * 뽑게 한 뒤 daily_highlight에 저장(멱등한 UPSERT)합니다.
  */
 @Service
@@ -25,16 +25,16 @@ public class DailyHighlightService {
     private static final Logger log = LoggerFactory.getLogger(DailyHighlightService.class);
 
     private final DailyHighlightMapper dailyHighlightMapper;
-    private final OpenAiClient openAiClient;
+    private final GeminiClient geminiClient;
     private final DailyHighlightProperties dailyHighlightProperties;
     private final BriefingProperties briefingProperties;
 
     public DailyHighlightService(DailyHighlightMapper dailyHighlightMapper,
-                                  OpenAiClient openAiClient,
+                                  GeminiClient geminiClient,
                                   DailyHighlightProperties dailyHighlightProperties,
                                   BriefingProperties briefingProperties) {
         this.dailyHighlightMapper = dailyHighlightMapper;
-        this.openAiClient = openAiClient;
+        this.geminiClient = geminiClient;
         this.dailyHighlightProperties = dailyHighlightProperties;
         this.briefingProperties = briefingProperties;
     }
@@ -70,7 +70,7 @@ public class DailyHighlightService {
             return false;
         }
 
-        String headline = openAiClient.analyzeDailyHighlight(summaries);
+        String headline = geminiClient.analyzeDailyHighlight(summaries);
         dailyHighlightMapper.upsertHighlight(new DailyHighlight(date, headline, summaries.size()));
         log.info("Daily highlight recomputed for {}: basedOnCount={}", date, summaries.size());
         return true;
@@ -79,7 +79,7 @@ public class DailyHighlightService {
     // [무엇을 받아서] 입력값 없음.
     // [무엇을 하고] 뉴스가 수집되기 시작한 이후 "분석이 하나라도 있는 날짜" 전체를 훑어서,
     //              daily_highlight에 아직 행이 없는 날짜만 골라 recompute(date)를
-    //              호출합니다. 이미 계산된 날짜는 다시 계산하지 않습니다(불필요한 OpenAI
+    //              호출합니다. 이미 계산된 날짜는 다시 계산하지 않습니다(불필요한 Gemini
     //              호출 방지) — 사람이 "옛날 날짜도 다 보이게 해달라"고 요청했을 때
     //              한 번 실행하는 소급 채우기(backfill) 용도입니다.
     // [무엇을 돌려주는지] 이번 실행에서 몇 개 날짜를 훑었고, 몇 개를 새로 계산했고, 몇 개를
