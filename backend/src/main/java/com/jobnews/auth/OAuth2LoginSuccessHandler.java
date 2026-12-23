@@ -2,6 +2,7 @@ package com.jobnews.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
@@ -15,7 +16,7 @@ import java.time.Duration;
  * [전체 흐름에서의 위치] GitHub/Google 로그인이 성공한 바로 그 순간(단 한 번) 실행됩니다.
  * SecurityConfig.oauth2Login()의 successHandler로 등록되어, CustomOAuth2UserService/
  * CustomOidcUserService가 만든 AppOAuth2User/AppOidcUser(AppPrincipal 공통 인터페이스로
- * 꺼냄)에서 우리 User를 꺼내 JWT를 발급하고 쿠키로 심은 뒤, 프론트("/")로 돌려보냅니다.
+ * 꺼냄)에서 우리 User를 꺼내 JWT를 발급하고 쿠키로 심은 뒤, 설정된 프론트 주소로 돌려보냅니다.
  * 이 시점 이후로는 이 핸들러가 아니라 JwtAuthenticationFilter가 "로그인 상태"를 판단합니다.
  */
 @Component
@@ -23,10 +24,14 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
 
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
+    private final String loginSuccessUrl;
 
-    public OAuth2LoginSuccessHandler(JwtService jwtService, JwtProperties jwtProperties) {
+    // @Value: 로그인 완료 후 이동할 설정값을 주입합니다. 미설정 시 기존처럼 "/"를 사용합니다.
+    public OAuth2LoginSuccessHandler(JwtService jwtService, JwtProperties jwtProperties,
+                                    @Value("${app.login-success-url:/}") String loginSuccessUrl) {
         this.jwtService = jwtService;
         this.jwtProperties = jwtProperties;
+        this.loginSuccessUrl = loginSuccessUrl;
     }
 
     // [무엇을 받아서] 방금 로그인에 성공한 요청/응답과, 그 로그인 결과(Authentication —
@@ -42,7 +47,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
     //              이때 쿠키가 아예 전송되지 않아 로그인 직후 첫 요청에서 로그인이
     //              끊긴 것처럼 보일 수 있습니다. Lax는 이런 일반 이동은 허용하면서도
     //              CSRF 위험이 큰 교차 사이트 POST 등은 계속 막아줍니다.
-    // [무엇을 돌려주는지] 반환값 없음 — 응답으로 "/"(프론트 SPA)로 리다이렉트합니다.
+    // [무엇을 돌려주는지] 반환값 없음 — 응답으로 설정된 로그인 완료 주소(프론트 SPA)로 리다이렉트합니다.
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                          Authentication authentication) throws IOException {
@@ -58,7 +63,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
                     .build();
             response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
         }
-        response.sendRedirect("/");
+        response.sendRedirect(loginSuccessUrl);
     }
 
     private User extractAppUser(Authentication authentication) {

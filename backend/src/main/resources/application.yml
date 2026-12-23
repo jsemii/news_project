@@ -7,6 +7,9 @@
 server:
   forward-headers-strategy: framework
 
+app:
+  login-success-url: ${LOGIN_SUCCESS_URL:/}
+
 spring:
   application:
     name: backend

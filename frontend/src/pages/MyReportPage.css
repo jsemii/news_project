@@ -154,3 +154,48 @@
 .my-report-page__empty-list {
   color: var(--text);
 }
+
+
+.my-report-page__scrap-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.my-report-page__scrap-heading .my-report-page__scrap-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.my-report-page__scrap-action {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+/* 브리핑 CSS가 로드되지 않은 직접 접속에서도 같은 스크랩 버튼을 표시합니다. */
+.my-report-page .briefing-card__scrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  padding: 2px;
+  cursor: pointer;
+  border-radius: 4px;
+  line-height: 0;
+}
+
+.my-report-page .briefing-card__scrap:hover {
+  background: var(--accent-bg);
+}
+
+.my-report-page .briefing-card__scrap:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+
+.my-report-page__remove-error {
+  color: var(--text);
+}

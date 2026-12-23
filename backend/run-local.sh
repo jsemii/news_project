@@ -16,6 +16,8 @@ for variable in DB_PASSWORD GEMINI_API_KEY JWT_SECRET GITHUB_CLIENT_ID GITHUB_CL
     fi
 done
 # 호스트에서 실행하므로 Docker 내부 서비스 이름(db)이 아니라 localhost를 사용합니다.
+# 로컬 로그인 성공 후 Vite로 이동합니다. .env에서 지정한 주소가 있으면 우선합니다.
+export LOGIN_SUCCESS_URL="${LOGIN_SUCCESS_URL:-http://localhost:5174/}"
 export DB_HOST=localhost
 export GEMINI_SCHEDULE_CRON="${GEMINI_SCHEDULE_CRON:--}"
 export DAILY_HIGHLIGHT_SCHEDULE_CRON="${DAILY_HIGHLIGHT_SCHEDULE_CRON:--}"
