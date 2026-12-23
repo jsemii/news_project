@@ -967,3 +967,19 @@ authorization/github`(vite 프록시 경유)는 200과 함께 SPA의 `index.html
 안 먹히는 것처럼 보이면) 먼저 vite 로그에 "restarting server" 같은 메시지가
 있는지 확인하고, 있다면 원인을 더 파기보다 그냥 프로세스를 완전히 죽였다
 다시 띄우는 게 빠르다.
+## 34. 로컬 백엔드 소스 삭제 상태와 AI 공급자 전환
+#### 현상
+Java 소스·매퍼·Flyway 파일 99개가 삭제된 상태라 백엔드를 실행할 수 없었다. 설정도 OpenAI 전용이라 Gemini 키만 교체해서는 호출할 수 없었다.
+#### 원인
+Git 추적 파일이 작업 폴더에 없었다. AI 클라이언트·환경변수·모델·호출 주소가 OpenAI에 맞춰져 있었다.
+#### 해결
+삭제 상태의 추적 파일만 Git HEAD에서 복원했다. 기존 프롬프트와 JSON 응답 구조를 유지하고 Google의 OpenAI 호환 REST 엔드포인트로 전환했다. GeminiClient/GeminiProperties와 GEMINI_API_KEY/GEMINI_MODEL을 사용하며, backend/run-local.sh가 사용자의 .env를 로드한다. 기존 .env 내용과 실제 키는 읽거나 수정하지 않았다. 로컬 AI 자동 스케줄은 기본 중지하며 수동 분석으로 검증한다.
+
+
+## 35. 복구 후 실행 권한과 DB 통합 테스트 확인
+#### 현상
+Gradle Wrapper와 node_modules의 Vite 실행 권한이 없어 실행이 거부됐다. 전체 백엔드 테스트 중 Spring 컨텍스트 테스트 2개는 PostgreSQL 연결 실패로 끝났다.
+#### 원인
+복구된 로컬 실행 파일에 실행 비트가 없었고, 통합 테스트는 실행 중인 DB와 설정값을 전제로 했다.
+#### 해결
+Gradle Wrapper의 실행 권한을 복구하고 npm ci로 프런트 의존성을 잠금 파일 기준 재설치했다. DB 없는 검증은 실행 JAR 빌드와 가짜 응답·객체를 사용하는 AI/수집 단위 테스트를 분리해 실행한다. 실제 DB 통합 테스트는 별도 테스트 DB로 검증하며 이번 작업에서는 DB를 생성하거나 초기화하지 않는다.
