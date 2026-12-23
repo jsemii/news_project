@@ -22,7 +22,7 @@ public class NewsIndustry {
     }
 
     // [무엇을 받아서] 이 산업 태그가 속한 뉴스 id와, 산업 이름을 받습니다.
-    // [왜 필요한지] NewsStructuringService가 OpenAI 응답의 industries 목록을 순회하면서
+    // [왜 필요한지] NewsStructuringService가 Gemini 응답의 industries 목록을 순회하면서
     //              이 뉴스에 대한 NewsIndustry 객체를 하나씩 만들 때 사용합니다.
     public NewsIndustry(Long newsId, String industry) {
         this.newsId = newsId;

@@ -12,7 +12,7 @@ public class StructuringSummary {
     private final int filteredOut;
     private final int succeeded;
     private final int failed;
-    // 이번 배치(openai.batch-size)를 처리하고 나서도 아직 분석되지 않은 채 남아있는
+    // 이번 배치(gemini.batch-size)를 처리하고 나서도 아직 분석되지 않은 채 남아있는
     // 뉴스의 전체 개수입니다. 0이 아니면, 남은 백로그를 처리하기 위해 이 API를 다시
     // 호출하거나 다음 스케줄 실행을 기다리면 됩니다.
     private final int remainingBacklog;

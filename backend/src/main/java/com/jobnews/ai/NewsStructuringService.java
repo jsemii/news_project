@@ -29,34 +29,34 @@ public class NewsStructuringService {
     private static final Logger log = LoggerFactory.getLogger(NewsStructuringService.class);
 
     private final ArticleContentFetcher articleContentFetcher;
-    private final OpenAiClient openAiClient;
+    private final GeminiClient geminiClient;
     private final NewsAnalysisSaver newsAnalysisSaver;
     private final NewsAnalysisMapper newsAnalysisMapper;
-    private final OpenAiProperties openAiProperties;
+    private final GeminiProperties geminiProperties;
     private final NewsRelevanceFilter newsRelevanceFilter;
 
     public NewsStructuringService(ArticleContentFetcher articleContentFetcher,
-                                   OpenAiClient openAiClient,
+                                   GeminiClient geminiClient,
                                    NewsAnalysisSaver newsAnalysisSaver,
                                    NewsAnalysisMapper newsAnalysisMapper,
-                                   OpenAiProperties openAiProperties,
+                                   GeminiProperties geminiProperties,
                                    NewsRelevanceFilter newsRelevanceFilter) {
         this.articleContentFetcher = articleContentFetcher;
-        this.openAiClient = openAiClient;
+        this.geminiClient = geminiClient;
         this.newsAnalysisSaver = newsAnalysisSaver;
         this.newsAnalysisMapper = newsAnalysisMapper;
-        this.openAiProperties = openAiProperties;
+        this.geminiProperties = geminiProperties;
         this.newsRelevanceFilter = newsRelevanceFilter;
     }
 
     /**
      * [무엇을 받아서] 입력값 없음(설정된 배치 크기만큼만 처리함).
-     * [무엇을 하고] 미분석 뉴스 중 오래된 것부터 openai.batch-size(기본 20)건만 조회해서
+     * [무엇을 하고] 미분석 뉴스 중 오래된 것부터 gemini.batch-size(기본 20)건만 조회해서
      *              하나씩 순서대로 구조화합니다.
      * [무엇을 돌려주는지] 이번 배치 처리 결과 요약(StructuringSummary).
      */
     public StructuringSummary structureAll() {
-        List<News> unanalyzed = newsAnalysisMapper.selectUnanalyzedNews(openAiProperties.getBatchSize());
+        List<News> unanalyzed = newsAnalysisMapper.selectUnanalyzedNews(geminiProperties.getBatchSize());
         log.info("Found {} unanalyzed news in this batch", unanalyzed.size());
 
         int filteredOut = 0;
@@ -167,24 +167,24 @@ public class NewsStructuringService {
 
     // [무엇을 받아서] 뉴스(로그/제목용)와 크롤링한 원문을 받습니다.
     // [무엇을 하고] "최초 시도 1회 + 실패 시 재시도 최대 N회" 전략으로
-    //              OpenAiClient.analyzeGeneral()을 반복 호출합니다.
+    //              GeminiClient.analyzeGeneral()을 반복 호출합니다.
     // [무엇을 돌려주는지] 성공하면 1단계 결과. 전부 실패하면 null.
     private GeneralAnalysisResult analyzeGeneralWithRetry(News news, String rawText) {
         AiStructureException lastFailure;
         try {
-            return openAiClient.analyzeGeneral(news.getTitle(), rawText);
+            return geminiClient.analyzeGeneral(news.getTitle(), rawText);
         } catch (AiStructureException e) {
             lastFailure = e;
             log.warn("[newsId={}] stage 1(general) failed, will retry: {}", news.getId(), e.getMessage());
         }
 
-        int maxAttempts = openAiProperties.getRetry().getMaxAttempts();
-        List<Integer> backoffSeconds = openAiProperties.getRetry().getBackoffSeconds();
+        int maxAttempts = geminiProperties.getRetry().getMaxAttempts();
+        List<Integer> backoffSeconds = geminiProperties.getRetry().getBackoffSeconds();
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             sleep(backoffSecondsFor(backoffSeconds, attempt));
             try {
-                GeneralAnalysisResult result = openAiClient.analyzeGeneral(news.getTitle(), rawText);
+                GeneralAnalysisResult result = geminiClient.analyzeGeneral(news.getTitle(), rawText);
                 log.info("[newsId={}] stage 1(general) retry #{} succeeded", news.getId(), attempt);
                 return result;
             } catch (AiStructureException e) {
@@ -198,24 +198,24 @@ public class NewsStructuringService {
     }
 
     // [무엇을 받아서] 뉴스(로그용)와 1단계가 만든 일반 요약을 받습니다.
-    // [무엇을 하고] 위와 같은 재시도 전략으로 OpenAiClient.analyzeJobs()를 반복 호출합니다.
+    // [무엇을 하고] 위와 같은 재시도 전략으로 GeminiClient.analyzeJobs()를 반복 호출합니다.
     // [무엇을 돌려주는지] 성공하면 직무별 결과 목록(3개). 전부 실패하면 null.
     private List<JobAnalysisResult> analyzeJobsWithRetry(News news, String generalSummary) {
         AiStructureException lastFailure;
         try {
-            return openAiClient.analyzeJobs(generalSummary);
+            return geminiClient.analyzeJobs(generalSummary);
         } catch (AiStructureException e) {
             lastFailure = e;
             log.warn("[newsId={}] stage 2(jobs) failed, will retry: {}", news.getId(), e.getMessage());
         }
 
-        int maxAttempts = openAiProperties.getRetry().getMaxAttempts();
-        List<Integer> backoffSeconds = openAiProperties.getRetry().getBackoffSeconds();
+        int maxAttempts = geminiProperties.getRetry().getMaxAttempts();
+        List<Integer> backoffSeconds = geminiProperties.getRetry().getBackoffSeconds();
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             sleep(backoffSecondsFor(backoffSeconds, attempt));
             try {
-                List<JobAnalysisResult> result = openAiClient.analyzeJobs(generalSummary);
+                List<JobAnalysisResult> result = geminiClient.analyzeJobs(generalSummary);
                 log.info("[newsId={}] stage 2(jobs) retry #{} succeeded", news.getId(), attempt);
                 return result;
             } catch (AiStructureException e) {

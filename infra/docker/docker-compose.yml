@@ -41,7 +41,8 @@ services:
       # (localhost가 아님 — application.yml의 ${DB_HOST:localhost} 참고).
       DB_HOST: db
       DB_PASSWORD: ${DB_PASSWORD}
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       # GitHub/Google OAuth2 로그인 + 로그인 JWT 서명용 비밀값입니다. GITHUB_*/GOOGLE_*는
       # 각 서비스에서 발급받은 값, JWT_SECRET은 우리 서버가 자체 발급하는 로그인 토큰
       # 서명용 무작위 문자열입니다(openssl rand -base64 32 등으로 생성) — 전부 이

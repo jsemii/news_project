@@ -17,7 +17,7 @@ spring:
     # backend 컨테이너의 environment에 DB_HOST=db를 넣어서, 같은 Docker 네트워크 안의
     # db 서비스 이름으로 접속하도록 바꿉니다(컨테이너 안에서 localhost는 배포 시 반드시
     # 고쳐야 하는 부분이었습니다 — infra/README.md, docs/troubleshooting.md 참고).
-    url: jdbc:postgresql://${DB_HOST:localhost}:5432/news_briefing
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/news_briefing
     username: appuser
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
@@ -49,7 +49,7 @@ spring:
           # client-id/secret만 있으면 됩니다.
           # Spring Boot가 OAuth2ClientProperties.validateRegistration()에서 client-id가
           # 빈 문자열이면 앱 기동 자체를 막습니다(실제로 겪음) — 그래서 DB_PASSWORD/
-          # OPENAI_API_KEY와 마찬가지로 기본값 없이 항상 값이 있어야 하는 필수 환경변수로
+          # GEMINI_API_KEY와 마찬가지로 기본값 없이 항상 값이 있어야 하는 필수 환경변수로
           # 둡니다.
           github:
             client-id: ${GITHUB_CLIENT_ID}
@@ -87,11 +87,11 @@ crawler:
     - name: 연합뉴스
       selector: "div.story-news.article"
 
-openai:
-  api-key: ${OPENAI_API_KEY}
-  base-url: https://api.openai.com/v1
-  model: gpt-4o-mini
-  max-input-chars: 1500 # OpenAI에 넘기는 뉴스 원문 길이 제한 (비용 관리)
+gemini:
+  api-key: ${GEMINI_API_KEY:}
+  base-url: https://generativelanguage.googleapis.com/v1beta/openai
+  model: ${GEMINI_MODEL:gemini-2.5-flash}
+  max-input-chars: 1500 # Gemini에 넘기는 뉴스 원문 길이 제한 (비용 관리)
   batch-size: 20 # 한 번 실행(스케줄 또는 수동 트리거)당 최대 처리 건수
   retry:
     max-attempts: 3
@@ -101,8 +101,8 @@ openai:
     # 하루 평균 120건인데 처리 용량은 하루 60건(3회 x 20건)뿐이라 매일 약 60건씩
     # 백로그가 순증했다(docs/troubleshooting.md 참고). 매시간(24회 x 20건 = 480건/일)으로
     # 늘려 실제 수집량 대비 4배 여유를 두면, 밀린 게 없을 땐 배치가 0건을 확인하고
-    # 바로 끝나므로(처리한 만큼만 OpenAI를 호출) 비용 증가 없이 지연만 해소된다.
-    cron: "0 0 * * * *"
+    # 바로 끝나므로(처리한 만큼만 Gemini를 호출) 비용 증가 없이 지연만 해소된다.
+    cron: ${GEMINI_SCHEDULE_CRON:0 0 * * * *}
 
 ai:
   industries: [금융, 제조, 반도체, "플랫폼/IT서비스", "유통/커머스", 에너지, "바이오/헬스케어", "공공/정부"]
@@ -137,9 +137,9 @@ briefing:
 daily-highlight:
   min-news-count: 3 # 재료 건수(briefing.top-n 이내)가 이보다 적으면 LLM을 호출하지 않음(억지 연결 방지)
   schedule:
-    # 뉴스 구조화(openai.schedule.cron, 매시간)와 완전히 분리된 독립 스케줄입니다.
+    # 뉴스 구조화(gemini.schedule.cron, 매시간)와 완전히 분리된 독립 스케줄입니다.
     # 구조화는 처리한 만큼만 과금돼 매시간 돌려도 비용이 예측 가능하지만, "오늘 한 줄
     # 요약"을 구조화 배치에 얹어 돌리면(예전 방식) 새로 분석된 게 하나라도 있을 때마다
     # 따라 붙어 최대 하루 24번까지 LLM을 호출할 수 있어 비용이 예측 불가능해집니다.
     # 하루 3번(08:30/13:30/18:30)으로 고정해 비용을 예측 가능하게 합니다.
-    cron: "0 30 8,13,18 * * *"
+    cron: ${DAILY_HIGHLIGHT_SCHEDULE_CRON:0 30 8,13,18 * * *}

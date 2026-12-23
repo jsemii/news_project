@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * [전체 흐름에서의 위치] "AI 뉴스 구조화" 단계의 핵심 실행부입니다. OpenAI를 **세 가지
+ * [전체 흐름에서의 위치] "AI 뉴스 구조화" 단계의 핵심 실행부입니다. Gemini를 **세 가지
  * 목적**으로 나눠서 호출합니다(저작권 리스크 완화를 위한 설계 — docs/troubleshooting.md
  * 참고). 1단계(analyzeGeneral)는 크롤링한 원문(메모리 상의 값, DB에 없음)을 읽고 일반
  * 요약을 만들고, 2단계(analyzeJobs)는 원문이 아니라 1단계가 만든 요약을 입력으로 받아
@@ -25,24 +25,24 @@ import java.util.Map;
  * 명시해서, 표절처럼 보일 수 있는 문장 재사용을 막습니다.
  */
 @Component
-public class OpenAiClient {
+public class GeminiClient {
 
-    private static final Logger log = LoggerFactory.getLogger(OpenAiClient.class);
+    private static final Logger log = LoggerFactory.getLogger(GeminiClient.class);
     // LLM은 응답을 만드는 데 시간이 걸릴 수 있어서, 단순 HTTP 요청(RSS 10초)보다
     // 넉넉하게 30초로 잡았습니다.
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
     private final WebClient webClient;
-    private final OpenAiProperties openAiProperties;
+    private final GeminiProperties geminiProperties;
     private final AiTaxonomyProperties taxonomyProperties;
     private final ObjectMapper objectMapper;
 
-    public OpenAiClient(WebClient webClient,
-                         OpenAiProperties openAiProperties,
+    public GeminiClient(WebClient webClient,
+                         GeminiProperties geminiProperties,
                          AiTaxonomyProperties taxonomyProperties,
                          ObjectMapper objectMapper) {
         this.webClient = webClient;
-        this.openAiProperties = openAiProperties;
+        this.geminiProperties = geminiProperties;
         this.taxonomyProperties = taxonomyProperties;
         this.objectMapper = objectMapper;
     }
@@ -103,25 +103,29 @@ public class OpenAiClient {
     }
 
     // [무엇을 받아서] 시스템 프롬프트와 사용자 프롬프트를 받습니다.
-    // [무엇을 하고] OpenAI Chat Completions API를 호출하고, 겹JSON 구조(choices[0].message.content
-    // 안에 우리가 요청한 JSON 문자열이 또 들어있는 OpenAI 표준 응답 형식)를 한 번 풀어서
+    // [무엇을 하고] Gemini의 OpenAI 호환 Chat Completions API를 호출하고, 겹JSON 구조(choices[0].message.content
+    // 안에 우리가 요청한 JSON 문자열이 또 들어있는 Gemini 표준 응답 형식)를 한 번 풀어서
     // 실제 응답 JSON 노드를 돌려줍니다. analyzeGeneral/analyzeJobs 둘 다 이 공통 로직을 씁니다.
-    // [try/catch 의도] 네트워크 오류, OpenAI 오류 응답, JSON 파싱 실패 등 원인이 무엇이든
+    // [try/catch 의도] 네트워크 오류, Gemini 오류 응답, JSON 파싱 실패 등 원인이 무엇이든
     // AiStructureException 하나로 통일해서, 호출하는 쪽이 재시도 여부만 판단하면 되게 합니다.
     private JsonNode call(String systemPrompt, String userPrompt) {
+        // 키가 없으면 외부 요청 전에 중단해 불필요한 401·재시도를 피합니다.
+        if (geminiProperties.getApiKey() == null || geminiProperties.getApiKey().isBlank()) {
+            throw new AiStructureException("GEMINI_API_KEY를 설정해 주세요.");
+        }
         try {
             Map<String, Object> systemMessage = Map.of("role", "system", "content", systemPrompt);
             Map<String, Object> userMessage = Map.of("role", "user", "content", userPrompt);
             Map<String, Object> requestBody = Map.of(
-                    "model", openAiProperties.getModel(),
+                    "model", geminiProperties.getModel(),
                     "messages", List.of(systemMessage, userMessage),
                     "response_format", Map.of("type", "json_object")
             );
 
             String responseBody = webClient.post()
-                    .uri(openAiProperties.getBaseUrl() + "/chat/completions")
+                    .uri(geminiProperties.getBaseUrl() + "/chat/completions")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .header("Authorization", "Bearer " + openAiProperties.getApiKey())
+                    .header("Authorization", "Bearer " + geminiProperties.getApiKey())
                     .bodyValue(requestBody)
                     .retrieve()
                     .bodyToMono(String.class)
@@ -133,7 +137,7 @@ public class OpenAiClient {
         } catch (AiStructureException e) {
             throw e;
         } catch (Exception e) {
-            throw new AiStructureException("Failed to call OpenAI", e);
+            throw new AiStructureException("Failed to call Gemini", e);
         }
     }
 
@@ -230,12 +234,12 @@ public class OpenAiClient {
 
     // [무엇을 받아서] 기사 제목과, 길이를 자른 원문을 받습니다.
     // [무엇을 하고] maxInputChars(기본 1500자)로 원문을 자릅니다 — 원문이 길어질수록
-    //              OpenAI API 비용이 커지기 때문입니다(비용 관리). 원문은 이 메서드
+    //              Gemini API 비용이 커지기 때문입니다(비용 관리). 원문은 이 메서드
     //              호출 이후 더 이상 참조되지 않으면 곧바로 가비지 컬렉션 대상이 됩니다.
     // [무엇을 돌려주는지] 1단계 사용자 프롬프트 문자열.
     private String buildGeneralUserPrompt(String title, String rawText) {
         String text = rawText == null ? "" : rawText;
-        int limit = openAiProperties.getMaxInputChars();
+        int limit = geminiProperties.getMaxInputChars();
         String truncated = text.length() > limit ? text.substring(0, limit) : text;
 
         return "제목: " + title + "\n\n원문: " + truncated;
@@ -390,7 +394,7 @@ public class OpenAiClient {
             // 부분적으로만 있는 결과를 어설프게 저장하는 대신, 재시도해서 3개가 온전히
             // 갖춰진 응답을 다시 받는 편이 데이터 일관성 면에서 안전합니다.
             if (jobNode.isMissingNode()) {
-                throw new AiStructureException("OpenAI response is missing job analysis for: " + job);
+                throw new AiStructureException("Gemini response is missing job analysis for: " + job);
             }
             String whyItMatters = jobNode.path("why_it_matters").asString();
             String keySkills = jobNode.path("key_skills").asString();
